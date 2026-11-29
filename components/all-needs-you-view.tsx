@@ -1,11 +1,11 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 import { AppProvider } from "@/components/app-context";
 import { RepoBeadDrawer, useRepoDrawer } from "@/components/repo-bead-drawer";
 import { CompletedHeading, CompletedToggle, DONE_PARAM } from "@/components/completed-toggle";
-import { SelectField } from "@/components/controls";
+import { IconButton, SelectField } from "@/components/controls";
 import { AssignedCard, GateCard, NeedsYouCard } from "@/components/needs-you-view";
 import { PageHeader } from "@/components/page-header";
 import { ReadOnlyBanner } from "@/components/read-only-banner";
@@ -233,6 +233,8 @@ function RepoSection({
   const actor = data?.meta?.humanActor;
   const mine = React.useMemo(() => beads.filter((b) => assignedToYou(b, actor)), [beads, actor]);
   const projectId = project.id;
+  const [expanded, setExpanded] = React.useState(true);
+  const contentId = React.useId();
   const selectBead = React.useCallback(
     (id: string | null) => onSelect(id ? { projectId, beadId: id } : null),
     [onSelect, projectId],
@@ -260,33 +262,47 @@ function RepoSection({
     >
       <section data-repo-section={projectId} aria-label={project.name} className="flex flex-col gap-3">
         {showHeading && (
-          <h2 className="flex items-baseline gap-2 text-body font-semibold text-[var(--text)]">
-            <Link href={projectHref(projectId, page)} className="hover:underline">
-              {project.name}
-            </Link>
-            <span className="text-meta font-normal text-[var(--text-3)]">
-              {gates.length + inbox.length + mine.length} waiting
-              {completed.length > 0 ? ` · ${completed.length} completed` : ""}
-            </span>
-          </h2>
+          <div className="flex min-h-[30px] items-center gap-2">
+            <h2 className="flex min-w-0 flex-1 items-baseline gap-2 text-body font-semibold text-[var(--text)]">
+              <Link href={projectHref(projectId, page)} className="truncate hover:underline">
+                {project.name}
+              </Link>
+              <span className="shrink-0 text-meta font-normal text-[var(--text-3)]">
+                {gates.length + inbox.length + mine.length} waiting
+                {completed.length > 0 ? ` · ${completed.length} completed` : ""}
+              </span>
+            </h2>
+            <IconButton
+              label={`${expanded ? "Collapse" : "Expand"} ${project.name}`}
+              variant="ghost"
+              size="md"
+              aria-expanded={expanded}
+              aria-controls={contentId}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {expanded ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+            </IconButton>
+          </div>
         )}
-        {gates.map((g) => (
-          <GateCard key={g.id} gate={g} />
-        ))}
-        {inbox.map((b) => (
-          <NeedsYouCard key={b.id} bead={b} />
-        ))}
-        {mine.map((b) => (
-          <AssignedCard key={b.id} bead={b} />
-        ))}
-        {completed.length > 0 && (
-          <>
-            <CompletedHeading level={showHeading ? 3 : 2} />
-            {completed.map((b) => (
-              <AssignedCard key={b.id} bead={b} completed />
-            ))}
-          </>
-        )}
+        <div id={contentId} className={showHeading && !expanded ? "hidden" : "flex flex-col gap-3"}>
+          {gates.map((g) => (
+            <GateCard key={g.id} gate={g} />
+          ))}
+          {inbox.map((b) => (
+            <NeedsYouCard key={b.id} bead={b} />
+          ))}
+          {mine.map((b) => (
+            <AssignedCard key={b.id} bead={b} />
+          ))}
+          {completed.length > 0 && (
+            <>
+              <CompletedHeading level={showHeading ? 3 : 2} />
+              {completed.map((b) => (
+                <AssignedCard key={b.id} bead={b} completed />
+              ))}
+            </>
+          )}
+        </div>
       </section>
     </AppProvider>
   );

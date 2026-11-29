@@ -120,6 +120,14 @@ try {
   await page.getByRole("heading", { name: /^Beta Repo/ }).waitFor();
   await page.getByText("3 waiting on you · all repos").waitFor();
 
+  const alphaCollapse = page.getByRole("button", { name: "Collapse Alpha Repo" });
+  assert.equal(await alphaCollapse.getAttribute("aria-expanded"), "true", "repos start expanded");
+  await alphaCollapse.click();
+  assert.equal(await page.locator('[data-keyboard-bead-id="al-1"]').isVisible(), false, "collapsing a repo hides its beads");
+  assert.equal(await page.locator('[data-keyboard-bead-id="be-1"]').isVisible(), true, "other repos stay expanded");
+  await page.getByRole("button", { name: "Expand Alpha Repo" }).click();
+  assert.equal(await page.locator('[data-keyboard-bead-id="al-1"]').isVisible(), true, "a repo can be expanded again");
+
   // Repo filter lists every repo with its count.
   const filter = page.getByLabel("Filter by repo");
   assert.deepEqual(await filter.locator("option").allTextContents(), ["All repos", "Alpha Repo (2)", "Beta Repo (1)", "Gamma Repo", "Delta Repo"]);

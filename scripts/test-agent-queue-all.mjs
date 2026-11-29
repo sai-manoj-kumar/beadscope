@@ -94,6 +94,13 @@ try {
   assert.deepEqual(await cardIds(), ["al-2", "al-1", "al-3", "al-off", "be-blocked", "be-1"]);
   assert.equal(await page.locator('[data-repo-section="gamma"]').count(), 0, "a repo with nothing queued has no section");
   await page.getByText("6 queued for agents · all repos").waitFor();
+  const alphaCollapse = page.getByRole("button", { name: "Collapse Alpha Repo" });
+  assert.equal(await alphaCollapse.getAttribute("aria-expanded"), "true", "repos start expanded");
+  await alphaCollapse.click();
+  assert.equal(await page.locator('[data-keyboard-bead-id="al-1"]').isVisible(), false, "collapsing a repo hides its beads");
+  assert.equal(await page.locator('[data-keyboard-bead-id="be-1"]').isVisible(), true, "other repos stay expanded");
+  await page.getByRole("button", { name: "Expand Alpha Repo" }).click();
+  assert.equal(await page.locator('[data-keyboard-bead-id="al-1"]').isVisible(), true, "a repo can be expanded again");
   assert.equal(await page.locator('[data-keyboard-bead-id="be-blocked"]').getByText("Blocked", { exact: true }).count(), 1);
 
   // Repo filter lists every readable repo with its count; agent filter lists the enabled identities only.

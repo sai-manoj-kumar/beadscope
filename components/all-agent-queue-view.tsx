@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useQueries } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 import { AgentIcon } from "@/components/agent-icon";
 import { PriorityChip, type CardSelection } from "@/components/board/bead-card";
 import { BulkBar, BulkCheck, SelectButton, isSelectGesture } from "@/components/bulk-bar";
@@ -12,7 +12,7 @@ import { useBulkSelect } from "@/hooks/use-bulk-select";
 import { parseTargetKey, targetKey, type BulkTarget } from "@/lib/bulk-edit";
 import { StatusChip } from "@/components/chip";
 import { CompletedHeading, CompletedToggle, DONE_PARAM } from "@/components/completed-toggle";
-import { SelectField } from "@/components/controls";
+import { IconButton, SelectField } from "@/components/controls";
 import { PageHeader } from "@/components/page-header";
 import { ReadOnlyBanner } from "@/components/read-only-banner";
 import { RepoBeadDrawer, useRepoDrawer } from "@/components/repo-bead-drawer";
@@ -301,6 +301,8 @@ function RepoSection({
   onOpen: (projectId: string, id: string) => void;
 }) {
   const { page } = useDefaultPage();
+  const [expanded, setExpanded] = React.useState(true);
+  const contentId = React.useId();
   const selectionFor = (id: string): CardSelection | undefined => {
     if (!bulk) return undefined;
     const key = targetKey({ projectId: project.id, id });
@@ -309,42 +311,56 @@ function RepoSection({
   return (
     <section data-repo-section={project.id} aria-label={project.name} className="flex flex-col gap-3">
       {showHeading && (
-        <h2 className="flex items-baseline gap-2 text-body font-semibold text-[var(--text)]">
-          <Link href={projectHref(project.id, page)} className="hover:underline">
-            {project.name}
-          </Link>
-          <span className="text-meta font-normal text-[var(--text-3)]">
-            {items.length} queued
-            {done.length > 0 ? ` · ${done.length} completed` : ""}
-          </span>
-        </h2>
+        <div className="flex min-h-[30px] items-center gap-2">
+          <h2 className="flex min-w-0 flex-1 items-baseline gap-2 text-body font-semibold text-[var(--text)]">
+            <Link href={projectHref(project.id, page)} className="truncate hover:underline">
+              {project.name}
+            </Link>
+            <span className="shrink-0 text-meta font-normal text-[var(--text-3)]">
+              {items.length} queued
+              {done.length > 0 ? ` · ${done.length} completed` : ""}
+            </span>
+          </h2>
+          <IconButton
+            label={`${expanded ? "Collapse" : "Expand"} ${project.name}`}
+            variant="ghost"
+            size="md"
+            aria-expanded={expanded}
+            aria-controls={contentId}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+          </IconButton>
+        </div>
       )}
-      {items.map((item) => (
-        <QueueCard
-          key={item.bead.id}
-          projectId={project.id}
-          item={item}
-          agents={agents}
-          onOpen={onOpen}
-          selection={selectionFor(item.bead.id)}
-        />
-      ))}
-      {done.length > 0 && (
-        <>
-          <CompletedHeading level={showHeading ? 3 : 2} />
-          {done.map((bead) => (
-            <QueueCard
-              key={bead.id}
-              projectId={project.id}
-              item={{ bead, blocked: false, blockers: [] }}
-              agents={agents}
-              onOpen={onOpen}
-              selection={selectionFor(bead.id)}
-              completed
-            />
-          ))}
-        </>
-      )}
+      <div id={contentId} className={showHeading && !expanded ? "hidden" : "flex flex-col gap-3"}>
+        {items.map((item) => (
+          <QueueCard
+            key={item.bead.id}
+            projectId={project.id}
+            item={item}
+            agents={agents}
+            onOpen={onOpen}
+            selection={selectionFor(item.bead.id)}
+          />
+        ))}
+        {done.length > 0 && (
+          <>
+            <CompletedHeading level={showHeading ? 3 : 2} />
+            {done.map((bead) => (
+              <QueueCard
+                key={bead.id}
+                projectId={project.id}
+                item={{ bead, blocked: false, blockers: [] }}
+                agents={agents}
+                onOpen={onOpen}
+                selection={selectionFor(bead.id)}
+                completed
+              />
+            ))}
+          </>
+        )}
+      </div>
     </section>
   );
 }
