@@ -106,17 +106,24 @@ try {
   // Repo filter lists every readable repo with its count; agent filter lists the enabled identities only.
   const repoFilter = page.getByLabel("Filter by repo");
   const agentFilter = page.getByLabel("Filter by agent");
+  const selectAgent = async (agent) => {
+    const expected = agent || null;
+    await Promise.all([
+      page.waitForURL((url) => url.searchParams.get("agent") === expected),
+      agentFilter.selectOption(agent),
+    ]);
+  };
   assert.deepEqual(await repoFilter.locator("option").allTextContents(), ["All repos", "Alpha Repo (4)", "Beta Repo (2)", "Gamma Repo", "Delta Repo"]);
   assert.deepEqual(await agentFilter.locator("option").allTextContents(), ["All agents", "claude-code (4)", "codex (1)"]);
   // The agent dropdown stands alone: no visible "Agent" label beside it (its name is the aria-label).
   assert.equal(await page.getByText("Agent", { exact: true }).count(), 0, "no visible Agent label beside the dropdown");
 
   // Agent filter narrows the page; counts for the repos follow it; the URL carries it.
-  await agentFilter.selectOption("codex");
+  await selectAgent("codex");
   assert.deepEqual(await cardIds(), ["al-3"]);
   assert.equal(new URL(page.url()).searchParams.get("agent"), "codex");
   assert.deepEqual(await repoFilter.locator("option").allTextContents(), ["All repos", "Alpha Repo (1)", "Beta Repo", "Gamma Repo", "Delta Repo"]);
-  await agentFilter.selectOption("claude-code");
+  await selectAgent("claude-code");
   assert.deepEqual((await cardIds()).sort(), ["al-1", "al-2", "be-1", "be-blocked"]);
 
   // Repo and agent filters combine.
@@ -124,9 +131,9 @@ try {
   assert.deepEqual(await cardIds(), ["be-blocked", "be-1"]);
   assert.equal(new URL(page.url()).searchParams.get("repo"), "beta");
   await page.getByText("2 queued for agents · 1 repo").waitFor();
-  await agentFilter.selectOption("codex");
+  await selectAgent("codex");
   await page.getByText(/Nothing is queued for an agent in this repo for codex/).waitFor();
-  await agentFilter.selectOption("");
+  await selectAgent("");
   await repoFilter.selectOption("gamma");
   await page.getByText(/Nothing is queued for an agent in this repo/).waitFor();
   assert.equal(await page.getByText(/Couldn’t read/).count(), 0, "a failing repo is not reported while it is filtered out");
