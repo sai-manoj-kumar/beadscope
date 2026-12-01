@@ -200,7 +200,7 @@ export function GateCard({ gate }: { gate: Bead }) {
               </LinkButton>
             </React.Fragment>
           ))}
-          .
+          . Rejecting keeps it blocked and sends the feedback to the agent.
         </p>
       )}
       <div className="flex items-center justify-end gap-2">

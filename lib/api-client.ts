@@ -181,6 +181,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ status, reason }),
     }),
+  rejectGate: (projectId: string, id: string, reason: string) =>
+    request<Bead>(`${base(projectId)}/beads/${enc(id)}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
   remove: (projectId: string, id: string) =>
     request<{ deleted: string }>(`${base(projectId)}/beads/${enc(id)}`, { method: "DELETE" }),
   addComment: (projectId: string, id: string, text: string) =>

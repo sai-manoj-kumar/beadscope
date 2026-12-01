@@ -1,5 +1,6 @@
 // Human-approval gates: both approval surfaces must leave an auditable, safe close reason.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { chromium } from "playwright";
 
 const base = process.env.BEADSCOPE_TEST_URL;
@@ -21,7 +22,8 @@ const bead = (id, extra = {}) => ({
 
 const inboxGate = bead("inbox-gate", { description: "Approve this release decision." });
 const drawerGate = bead("drawer-gate", { description: "Approve this deployment decision." });
-const beads = [inboxGate, drawerGate];
+const rejectGate = bead("reject-gate", { description: "Reject this request with feedback.", comments: [] });
+const beads = [inboxGate, drawerGate, rejectGate];
 const writes = [];
 let inboxAttempts = 0;
 let releaseDrawerApproval;
@@ -75,6 +77,12 @@ try {
     const body = request.postDataJSON();
     writes.push({ path, method: request.method(), body });
 
+    if (path.endsWith("/beads/reject-gate/reject")) {
+      rejectGate.labels = ["rejected"];
+      rejectGate.comments.push({ text: `feedback ${body.reason}`, author: "reviewer" });
+      return route.fulfill({ json: rejectGate });
+    }
+
     if (path.endsWith("/beads/inbox-gate/status") && inboxAttempts++ === 0) {
       return route.fulfill({ status: 500, json: { error: "temporary failure" } });
     }
@@ -91,13 +99,31 @@ try {
   await context.request.put(`${base}/api/viewer-mode`, { data: { readOnly: false } });
   await page.getByRole("button", { name: "Read Only Mode", exact: true }).waitFor({ state: "detached" });
   await page.getByRole("button", { name: /^Needs You(?:\s+\d+)?$/ }).click();
+  const rejectedCard = page.locator('[data-keyboard-bead-id="reject-gate"]');
+  await rejectedCard.waitFor();
+  fs.mkdirSync(".playwright-mcp", { recursive: true });
+  await page.screenshot({ path: ".playwright-mcp/reject-gate.png", fullPage: true });
+  await rejectedCard.getByRole("button", { name: "Reject", exact: true }).click();
+  const rejectNote = rejectedCard.getByPlaceholder("Optional approval note; required to reject", { exact: true });
+  await rejectNote.waitFor();
+  assert.equal(writes.length, 0, "rejecting without a reason only reveals the required feedback field");
+  await rejectNote.fill("Please add the missing rollback steps.");
+  const rejectRequest = page.waitForRequest((request) => request.url().endsWith("/beads/reject-gate/reject"));
+  await rejectedCard.getByRole("button", { name: "Reject", exact: true }).click();
+  await rejectRequest;
+  await page.waitForFunction(() => document.querySelector('[data-keyboard-bead-id="reject-gate"]') === null);
+  assert.deepEqual(writes[0].body, { reason: "Please add the missing rollback steps." });
+  assert.equal(rejectGate.status, "open", "rejection leaves the gate open so dependents remain blocked");
+  assert.deepEqual(rejectGate.labels, ["rejected"]);
+  assert.match(rejectGate.comments[0].text, /^feedback Please add the missing rollback steps\./);
+
   const inboxCard = page.locator('[data-keyboard-bead-id="inbox-gate"]');
   await inboxCard.waitFor();
 
   // A typed approval note survives a failed request and is appended to the audit reason on retry.
   const directApprove = inboxCard.getByRole("button", { name: "Approve", exact: true });
-  await inboxCard.getByRole("button", { name: "Add approval note", exact: true }).click();
-  const inboxNote = inboxCard.getByPlaceholder("Optional approval note", { exact: true });
+  await inboxCard.getByRole("button", { name: "Add note", exact: true }).click();
+  const inboxNote = inboxCard.getByPlaceholder("Optional approval note; required to reject", { exact: true });
   const noteText = "The release owner confirmed the rollback plan.";
   await inboxNote.fill(noteText);
   const firstRequest = page.waitForRequest((request) => request.url().endsWith("/beads/inbox-gate/status"));
@@ -105,17 +131,17 @@ try {
   await firstRequest;
   await page.getByText(/temporary failure/i).waitFor();
   assert.equal(dialogs.length, 0, "direct approval does not require an extra browser prompt");
-  assert.equal(writes.length, 1);
-  assertAuditableApproval(writes[0]);
-  assert.match(writes[0].body.reason, /The release owner confirmed the rollback plan\./);
+  assert.equal(writes.length, 2);
+  assertAuditableApproval(writes[1]);
+  assert.match(writes[1].body.reason, /The release owner confirmed the rollback plan\./);
   await directApprove.waitFor();
   assert.equal(await directApprove.isEnabled(), true, "a failed approval keeps the gate open and retryable");
   assert.equal(await inboxNote.inputValue(), noteText, "a failed approval preserves the exact note draft");
   await directApprove.click();
   await page.waitForFunction(() => document.querySelector('[data-keyboard-bead-id="inbox-gate"]') === null);
-  assert.equal(writes.length, 2, "a failed approval can be retried once");
-  assertAuditableApproval(writes[1]);
-  assert.match(writes[1].body.reason, /The release owner confirmed the rollback plan\./);
+  assert.equal(writes.length, 3, "a failed approval can be retried once");
+  assertAuditableApproval(writes[2]);
+  assert.match(writes[2].body.reason, /The release owner confirmed the rollback plan\./);
 
   // The drawer uses the same approval contract and suppresses duplicate pending clicks.
   await page.getByText("drawer-gate", { exact: true }).click();
@@ -125,8 +151,8 @@ try {
   await drawerApprove.dblclick();
   await drawerRequest;
   assert.equal(writes.filter((write) => write.path.endsWith("/beads/drawer-gate/status")).length, 1, "pending double clicks make one approval request");
-  assertAuditableApproval(writes[2]);
-  assert.equal("note" in writes[2].body, false, "direct approval works without sending an empty note field");
+  assertAuditableApproval(writes[3]);
+  assert.equal("note" in writes[3].body, false, "direct approval works without sending an empty note field");
   releaseDrawerApproval();
   await drawerApprove.waitFor({ state: "detached" });
   await drawer.getByTitle("Close", { exact: true }).click();
@@ -146,10 +172,10 @@ try {
   await page.getByText("read-only-gate", { exact: true }).click();
   await drawer.getByRole("button", { name: "Approve", exact: true }).waitFor();
   assert.equal(await drawer.getByRole("button", { name: "Approve", exact: true }).isDisabled(), true);
-  assert.equal(writes.length, 3, "read-only mode never sends an approval write");
-  writes.forEach(assertAuditableApproval);
+  assert.equal(writes.length, 4, "read-only mode never sends an approval write");
+  writes.slice(1).forEach(assertAuditableApproval);
 
-  console.log("PASS: audit-ready approvals from Needs You and drawer, retry/note preservation, pending dedupe, and read-only guards");
+  console.log("PASS: gate rejection feedback, audit-ready approvals, retry/note preservation, pending dedupe, and read-only guards");
 } catch (error) {
   console.error({ url: page?.url(), body: page ? (await page.locator("body").innerText()).slice(0, 3000) : "" });
   throw error;
