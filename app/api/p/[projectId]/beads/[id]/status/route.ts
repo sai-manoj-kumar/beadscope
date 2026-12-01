@@ -21,7 +21,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ project
     // bd only lets a claimed bead's assignee close it; see closeActor.
     const actor = status === "closed" ? closeActor((await store.get(id))?.assignee) : cfg.humanActor;
     const bead = await store.setStatus(id, status, actor, reason);
-    return ok(bead);
+    const result = status !== "closed" && (bead.labels ?? []).includes("rejected")
+      ? await store.removeLabel(id, "rejected", cfg.humanActor)
+      : bead;
+    return ok(result);
   } catch (e) {
     return fail(e);
   }

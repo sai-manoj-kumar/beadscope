@@ -28,11 +28,12 @@ export function isHumanGate(b: Bead): boolean {
 /**
  * A human-approval gate that is unresolved and not itself blocked — its own
  * blockers (if any) are all closed, so a person can approve/resolve it now.
- * These belong on the "Needs You" inbox alongside `needsHuman()` beads
+ * Rejected gates stay out of the inbox until a new comment or a reopen clears
+ * their `rejected` label. These belong on the "Needs You" inbox alongside `needsHuman()` beads
  * (bead 8qc / gh-6). Resolving = closing the gate, which unblocks its dependents.
  */
 export function readyHumanGate(b: Bead, index: Map<string, Bead>): boolean {
-  return isHumanGate(b) && b.status !== "closed" && !isBlocked(b, index);
+  return isHumanGate(b) && !(b.labels ?? []).includes("rejected") && b.status !== "closed" && !isBlocked(b, index);
 }
 
 /** Beads that this gate blocks (they depend on it via a blocking dep). */
