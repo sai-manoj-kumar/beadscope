@@ -80,7 +80,7 @@ try {
  const prefix=path.join(root,'npm-prefix');const app=path.join(prefix,'lib','node_modules','beadscope');
  fs.mkdirSync(app,{recursive:true});fs.writeFileSync(path.join(app,'package.json'),JSON.stringify({name:'beadscope',version:'0.1.0'}));
  const npmCalls=[];let npmFails=false,npmWrites=true;
- const npmRun=async(cmd,args,opts)=>{if(cmd!=='npm')throw Error('unexpected '+cmd);npmCalls.push(args);if(npmFails)throw Error('E404');
+ const npmRun=async(cmd,args)=>{if(cmd!=='npm')throw Error('unexpected '+cmd);npmCalls.push(args);if(npmFails)throw Error('E404');
   if(npmWrites)fs.writeFileSync(path.join(app,'package.json'),JSON.stringify({name:'beadscope',version:args.find(a=>a.startsWith('beadscope@')).slice(10)}));return {stdout:'added 1 package',stderr:''};};
  latest='v0.3.0';
  const npmOpts={...options,cwd:app,run:npmRun};
