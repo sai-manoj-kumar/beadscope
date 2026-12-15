@@ -34,6 +34,7 @@ const ALLOWED = {
   "components/needs-you-view.tsx": [0, ""],
   "components/activity-view.tsx": [1, "an activity row is one button"],
   "components/bead-detail-drawer.tsx": [4, "the epic link box, a hidden file input, dependency rows and the label chip input"],
+  "components/type-chooser.tsx": [1, "a type row in the phone chooser is a whole clickable row (icon, name, check)"],
   "components/board/board.tsx": [2, "inline pill selects inside the board header"],
   "components/board/column.tsx": [1, "the column header toggle"],
   "components/focus-view.tsx": [2, "the lane fold button and the LaneChip pill"],
