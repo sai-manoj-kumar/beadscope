@@ -21,7 +21,7 @@ const SHEET = '[data-slot="sheet-content"]';
 const DIALOG = '[data-slot="dialog-content"]';
 const MENU = '[data-slot="dropdown-menu-content"]';
 
-export async function visitStates(page, { device, projectUrl, beadId = "", origin = new URL(projectUrl).origin, onState, onMissing, settleMs = 700, requireRename = false }) {
+export async function visitStates(page, { device, projectUrl, beadId = "", epicId = process.env.QUALITY_EPIC ?? "bd-3c71", origin = new URL(projectUrl).origin, onState, onMissing, settleMs = 700, requireRename = false }) {
   const settle = (ms = settleMs) => page.waitForTimeout(ms);
   const phone = device === "phone";
   const attempt = async (name, fn) => {
@@ -56,6 +56,34 @@ export async function visitStates(page, { device, projectUrl, beadId = "", origi
       await page.locator(`${SHEET} .overflow-y-auto`).first().evaluate((el) => el.scrollTo(0, el.scrollHeight));
       await settle(400);
       await onState("drawer-bottom", SHEET);
+    });
+    // Change type: the chooser (a menu on desktop, a bottom sheet on phones), then the confirm dialog an
+    // epic with children shows before it leaves the Epics view. Nothing is picked, so nothing is written.
+    await attempt("change-type", async () => {
+      await page.getByRole("button", { name: "Change type", exact: true }).click();
+      const chooser = phone ? `${SHEET}[data-side="bottom"]` : MENU;
+      await page.locator(chooser).waitFor({ timeout: 8000 });
+      await settle(500);
+      await onState("change-type", chooser);
+      await page.keyboard.press("Escape");
+      await page.locator(chooser).waitFor({ state: "detached", timeout: 8000 });
+    });
+    await attempt("change-type-confirm", async () => {
+      await page.goto(`${projectUrl}?view=board&bead=${epicId}`, { waitUntil: "domcontentloaded" });
+      await page.locator(SHEET).waitFor({ timeout: 15000 });
+      await settle(1200);
+      await page.getByRole("button", { name: "Change type", exact: true }).click();
+      if (phone) await page.locator(`${SHEET}[data-side="bottom"]`).getByRole("button", { name: /^Task\b/ }).click();
+      else await page.getByRole("menuitem", { name: /^Task\b/ }).click();
+      await page.locator(DIALOG).waitFor({ timeout: 8000 });
+      await settle(500);
+      await onState("change-type-confirm", DIALOG);
+      await page.getByRole("button", { name: "Cancel" }).click();
+      await page.locator(DIALOG).waitFor({ state: "detached", timeout: 8000 });
+      // The drawer-edit step below works on the first bead's drawer again.
+      await page.goto(`${projectUrl}?view=board&bead=${beadId}`, { waitUntil: "domcontentloaded" });
+      await page.locator(SHEET).waitFor({ timeout: 15000 });
+      await settle(900);
     });
     await attempt("drawer-edit", async () => {
       await page.getByRole("button", { name: /^edit/i }).or(page.getByTitle(/edit/i)).first().click();

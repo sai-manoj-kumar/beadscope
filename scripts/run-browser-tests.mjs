@@ -29,6 +29,7 @@ const NEEDS_WRITABLE = new Set([
   "test-defer-edit.mjs", // sets and clears a defer date in a throwaway project
   "test-due-create.mjs", // creates beads with and without a due date in a throwaway project
   "test-clone-bead.mjs", // clones a bead in a throwaway project
+  "test-change-type.mjs", // changes beads' types in a throwaway project
   "test-bulk-edit.mjs", // bulk-edits beads in a throwaway project
   "test-bulk-edit-views.mjs", // bulk-edits beads on the Board, Focus and Agent Queue in two throwaway projects
   "test-bulk-edit-epics-needs-you.mjs", // bulk-edits beads on the Epics and all-repos Needs You pages in three throwaway projects
