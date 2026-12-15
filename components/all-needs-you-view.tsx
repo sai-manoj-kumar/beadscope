@@ -3,6 +3,10 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 import { AppProvider } from "@/components/app-context";
+import { assigneeNameList } from "@/components/assignee-picker";
+import type { CardSelection } from "@/components/board/bead-card";
+import { BulkBar, SelectButton } from "@/components/bulk-bar";
+import { BulkEditTargetsDialog } from "@/components/bulk-edit-dialog";
 import { RepoBeadDrawer, useRepoDrawer } from "@/components/repo-bead-drawer";
 import { CompletedHeading, CompletedToggle, DONE_PARAM } from "@/components/completed-toggle";
 import { IconButton, SelectField } from "@/components/controls";
@@ -12,7 +16,9 @@ import { ReadOnlyBanner } from "@/components/read-only-banner";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useAllRepoBeads } from "@/hooks/use-all-repo-beads";
 import { useBeadsStreams } from "@/hooks/use-beads-stream";
+import { useBulkSelect } from "@/hooks/use-bulk-select";
 import { useDefaultPage } from "@/hooks/use-default-view";
+import { parseTargetKey, targetKey, type BulkTarget } from "@/lib/bulk-edit";
 import { projectHref } from "@/lib/default-page";
 import { useUrlState } from "@/hooks/use-url-state";
 import { useNow } from "@/hooks/use-now";
@@ -20,13 +26,10 @@ import { useViewerMode } from "@/hooks/use-viewer-mode";
 import type { BeadsResponse, ProjectInfo } from "@/lib/api-client";
 import type { Bead } from "@/lib/schema";
 import {
-  assignedToYou,
   byClosedAtDesc,
   completedForYou,
-  countNeedsYou,
   makeIndex,
-  needsHuman,
-  readyHumanGate,
+  needsYouGroups,
 } from "@/lib/beads-view";
 
 /** `?repo=` value meaning "every repo" (the param is simply absent). */
@@ -91,10 +94,14 @@ export function AllNeedsYouView() {
     [selectIn, openBead],
   );
 
-  // Counts per repo are always the whole picture, so the filter labels stay honest.
+  // What each repo lists, in card order. Counts per repo are always the whole picture, so the filter labels stay honest.
+  const groups = new Map<string, ReturnType<typeof needsYouGroups>>();
   const counts = new Map<string, number>();
   for (const { project, query } of sections) {
-    counts.set(project.id, countNeedsYou(query.data?.beads ?? [], query.data?.meta?.humanActor));
+    const beads = query.data?.beads ?? [];
+    const g = needsYouGroups(beads, makeIndex(beads), query.data?.meta?.humanActor);
+    groups.set(project.id, g);
+    counts.set(project.id, g.gates.length + g.inbox.length + g.mine.length);
   }
   const total = shown.reduce((sum, { project }) => sum + (counts.get(project.id) ?? 0), 0);
   // Recently completed beads, per repo, newest first; empty while the toggle is off.
@@ -109,6 +116,43 @@ export function AllNeedsYouView() {
   const doneCount = (id: string) => completed.get(id)?.length ?? 0;
   const doneTotal = shown.reduce((sum, { project }) => sum + doneCount(project.id), 0);
   const withItems = shown.filter(({ project }) => (counts.get(project.id) ?? 0) + doneCount(project.id) > 0);
+
+  // Bulk edit across repos: Cmd/Ctrl-click a card (or Select, on phones) to tick cards, then change
+  // them together. Bead ids are only unique within a repo, so a tick is keyed by repo and id. A repo
+  // folded under its heading hides its cards, so Select all leaves them out (the heading is only
+  // there while every repo is listed).
+  const [folded, setFolded] = React.useState<ReadonlySet<string>>(new Set());
+  const toggleFold = React.useCallback(
+    (id: string) =>
+      setFolded((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      }),
+    [],
+  );
+  const isFolded = (id: string) => repo === ALL && folded.has(id);
+  const keyOf = (projectId: string, b: Bead) => targetKey({ projectId, id: b.id });
+  const cardKeys: string[] = [];
+  const gateKeys = new Set<string>();
+  for (const { project } of withItems) {
+    if (isFolded(project.id)) continue;
+    const g = groups.get(project.id);
+    for (const b of g?.gates ?? []) gateKeys.add(keyOf(project.id, b));
+    for (const b of [...(g?.gates ?? []), ...(g?.inbox ?? []), ...(g?.mine ?? []), ...(completed.get(project.id) ?? [])]) {
+      cardKeys.push(keyOf(project.id, b));
+    }
+  }
+  const bulk = useBulkSelect(cardKeys);
+  // The beads the dialog works on, fixed when Bulk edit is clicked (see the List view).
+  const [bulkTargets, setBulkTargets] = React.useState<BulkTarget[] | null>(null);
+  const selectedKeys = cardKeys.filter((k) => bulk.selected.has(k));
+  const assigneeNames = assigneeNameList(
+    results.find((r) => r.data?.meta.humanActor)?.data?.meta.humanActor,
+    results.find((r) => r.data?.meta.agents)?.data?.meta.agents ?? [],
+    results.flatMap((r) => r.data?.beads ?? []),
+  );
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-background text-foreground text-body">
@@ -156,7 +200,34 @@ export function AllNeedsYouView() {
         extra={<CompletedToggle on={showDone} onChange={setShowDone} />}
         actions={<ThemeToggle />}
       />
+      {!readOnly && bulk.active && (
+        <BulkBar
+          selected={selectedKeys.length}
+          total={cardKeys.length}
+          onSelectAll={bulk.selectAll}
+          onEdit={() => setBulkTargets(selectedKeys.map(parseTargetKey))}
+          onClear={bulk.clear}
+        />
+      )}
+      <BulkEditTargetsDialog
+        targets={bulkTargets}
+        assigneeNames={assigneeNames}
+        // Approving a gate is its own action (Approve or Reject on its card); a bulk edit must not do it by closing.
+        noCloseReason={
+          bulkTargets?.some((t) => gateKeys.has(targetKey(t)))
+            ? "Approval gates are approved on their own card, so Closed is not offered here."
+            : undefined
+        }
+        onClose={() => setBulkTargets(null)}
+        onDone={(updated) => bulk.deselect(updated.map(targetKey))}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        {/* Phones and touch screens: the header has no room for Select, so it sits above the list. With a mouse, Cmd/Ctrl-click starts a selection. */}
+        {!readOnly && settled && cardKeys.length > 0 && (
+          <div className="mx-auto mb-3 hidden max-w-3xl justify-end max-md:flex pointer-coarse:flex">
+            <SelectButton active={bulk.active} onToggle={() => (bulk.active ? bulk.clear() : bulk.setSelecting(true))} />
+          </div>
+        )}
         {!settled ? (
           <div className="p-10 text-center text-body text-[var(--text-3)]">Loading…</div>
         ) : (
@@ -184,9 +255,13 @@ export function AllNeedsYouView() {
                   key={project.id}
                   project={project}
                   data={query.data}
+                  groups={groups.get(project.id)}
                   completed={completed.get(project.id) ?? []}
                   readOnly={readOnly}
                   showHeading={repo === ALL}
+                  expanded={!folded.has(project.id)}
+                  onToggleExpanded={() => toggleFold(project.id)}
+                  bulk={readOnly ? undefined : { active: bulk.active, selected: bulk.selected, toggle: bulk.toggle }}
                   selectedBeadId={selected?.projectId === project.id ? selected.beadId : null}
                   onSelect={setSelected}
                   onOpen={openIn}
@@ -208,19 +283,30 @@ export function AllNeedsYouView() {
 function RepoSection({
   project,
   data,
+  groups,
   completed,
   readOnly,
   showHeading,
+  expanded,
+  onToggleExpanded,
+  bulk,
   selectedBeadId,
   onSelect,
   onOpen,
 }: {
   project: ProjectInfo;
   data: BeadsResponse | undefined;
+  /** What the repo lists (computed by the page, which also needs it for Select all). */
+  groups: ReturnType<typeof needsYouGroups> | undefined;
   /** Beads completed in the last few days; empty unless the page's toggle is on. */
   completed: Bead[];
   readOnly: boolean;
   showHeading: boolean;
+  /** The repo's cards are showing; the page holds this so Select all knows which cards are hidden. */
+  expanded: boolean;
+  onToggleExpanded: () => void;
+  /** Bulk edit state of the page, keyed by `targetKey`; absent when the viewer is read-only. */
+  bulk?: { active: boolean; selected: ReadonlySet<string>; toggle: (key: string) => void };
   selectedBeadId: string | null;
   onSelect: (selection: Selection | null) => void;
   onOpen: (projectId: string, id: string) => void;
@@ -228,13 +314,14 @@ function RepoSection({
   const { page } = useDefaultPage();
   const beads = React.useMemo(() => data?.beads ?? [], [data]);
   const index = React.useMemo(() => makeIndex(beads), [beads]);
-  const gates = React.useMemo(() => beads.filter((b) => readyHumanGate(b, index)), [beads, index]);
-  const inbox = React.useMemo(() => beads.filter(needsHuman), [beads]);
-  const actor = data?.meta?.humanActor;
-  const mine = React.useMemo(() => beads.filter((b) => assignedToYou(b, actor)), [beads, actor]);
+  const { gates, inbox, mine } = groups ?? { gates: [], inbox: [], mine: [] };
   const projectId = project.id;
-  const [expanded, setExpanded] = React.useState(true);
   const contentId = React.useId();
+  const selectionFor = (id: string): CardSelection | undefined => {
+    if (!bulk) return undefined;
+    const key = targetKey({ projectId, id });
+    return { active: bulk.active, checked: bulk.selected.has(key), onToggle: () => bulk.toggle(key) };
+  };
   const selectBead = React.useCallback(
     (id: string | null) => onSelect(id ? { projectId, beadId: id } : null),
     [onSelect, projectId],
@@ -278,7 +365,7 @@ function RepoSection({
               size="md"
               aria-expanded={expanded}
               aria-controls={contentId}
-              onClick={() => setExpanded((value) => !value)}
+              onClick={onToggleExpanded}
             >
               {expanded ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
             </IconButton>
@@ -286,19 +373,19 @@ function RepoSection({
         )}
         <div id={contentId} className={showHeading && !expanded ? "hidden" : "flex flex-col gap-3"}>
           {gates.map((g) => (
-            <GateCard key={g.id} gate={g} />
+            <GateCard key={g.id} gate={g} selection={selectionFor(g.id)} />
           ))}
           {inbox.map((b) => (
-            <NeedsYouCard key={b.id} bead={b} />
+            <NeedsYouCard key={b.id} bead={b} selection={selectionFor(b.id)} />
           ))}
           {mine.map((b) => (
-            <AssignedCard key={b.id} bead={b} />
+            <AssignedCard key={b.id} bead={b} selection={selectionFor(b.id)} />
           ))}
           {completed.length > 0 && (
             <>
               <CompletedHeading level={showHeading ? 3 : 2} />
               {completed.map((b) => (
-                <AssignedCard key={b.id} bead={b} completed />
+                <AssignedCard key={b.id} bead={b} completed selection={selectionFor(b.id)} />
               ))}
             </>
           )}

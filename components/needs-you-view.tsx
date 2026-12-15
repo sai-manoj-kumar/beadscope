@@ -11,7 +11,8 @@ import { useRespondHuman, useDismissHuman } from "@/hooks/use-beads";
 import { useNow } from "@/hooks/use-now";
 import { useUrlState } from "@/hooks/use-url-state";
 import { Icon, typeIconName } from "@/components/icons";
-import { OriginBadge, PriorityChip } from "@/components/board/bead-card";
+import { OriginBadge, PriorityChip, type CardSelection } from "@/components/board/bead-card";
+import { BulkCheck, selectableCardProps } from "@/components/bulk-bar";
 import { beadOrigin } from "@/lib/attribution";
 import {
   assignedToYou,
@@ -154,7 +155,7 @@ function ReviewLinks({ bead }: { bead: Bead }) {
  * A ready human-approval gate. "Approve" closes the gate (via `bd close`), which
  * resolves it and unblocks every bead depending on it.
  */
-export function GateCard({ gate }: { gate: Bead }) {
+export function GateCard({ gate, selection }: { gate: Bead; selection?: CardSelection }) {
   const { beads, openDetail, selectedBeadId, selectBead } = useApp();
   const blocks = React.useMemo(() => gateBlocks(gate.id, beads), [gate.id, beads]);
 
@@ -165,6 +166,7 @@ export function GateCard({ gate }: { gate: Bead }) {
       data-keyboard-bead-id={gate.id}
       aria-current={selectedBeadId === gate.id ? "true" : undefined}
       onFocus={() => selectBead(gate.id)}
+      {...selectableCardProps(selection)}
       className={`rounded-[12px] border bg-[var(--surface)] p-4 focus-visible:outline-none ${
         selectedBeadId === gate.id
           ? "border-[var(--brand)] ring-2 ring-[var(--brand)]/30"
@@ -172,8 +174,11 @@ export function GateCard({ gate }: { gate: Bead }) {
       }`}
     >
       <div className="mb-1 flex items-center gap-2">
+        {selection?.active && (
+          <BulkCheck id={gate.id} checked={selection.checked} onToggle={selection.onToggle} className="-my-[10px] -ml-2" />
+        )}
         <Icon name="gate" size={15} style={{ color: "var(--brand)" }} />
-        <LinkButton mono className="text-meta" onClick={() => openDetail(gate.id)}>
+        <LinkButton mono data-open-link className="text-meta" onClick={() => openDetail(gate.id)}>
           {gate.id}
         </LinkButton>
         <Chip tone="strong" className="font-semibold uppercase tracking-wide">
@@ -184,7 +189,7 @@ export function GateCard({ gate }: { gate: Bead }) {
           {relTime(gate.updated_at)}
         </span>
       </div>
-      <LinkButton tone="text" className="mb-2 block text-section font-semibold leading-snug" onClick={() => openDetail(gate.id)}>
+      <LinkButton tone="text" data-open-link className="mb-2 block text-section font-semibold leading-snug" onClick={() => openDetail(gate.id)}>
         {gate.title}
       </LinkButton>
       <CardDescription bead={gate} />
@@ -210,7 +215,7 @@ export function GateCard({ gate }: { gate: Bead }) {
   );
 }
 
-export function NeedsYouCard({ bead }: { bead: Bead }) {
+export function NeedsYouCard({ bead, selection }: { bead: Bead; selection?: CardSelection }) {
   const { humanAllowlist, openDetail, readOnly, selectedBeadId, selectBead } = useApp();
   const respond = useRespondHuman();
   const dismiss = useDismissHuman();
@@ -227,6 +232,7 @@ export function NeedsYouCard({ bead }: { bead: Bead }) {
       data-keyboard-bead-id={bead.id}
       aria-current={selectedBeadId === bead.id ? "true" : undefined}
       onFocus={() => selectBead(bead.id)}
+      {...selectableCardProps(selection)}
       className={`rounded-[12px] border bg-[var(--surface)] p-4 focus-visible:outline-none ${
         selectedBeadId === bead.id
           ? "border-[var(--brand)] ring-2 ring-[var(--brand)]/30"
@@ -234,8 +240,11 @@ export function NeedsYouCard({ bead }: { bead: Bead }) {
       }`}
     >
       <div className="mb-1 flex items-center gap-2">
+        {selection?.active && (
+          <BulkCheck id={bead.id} checked={selection.checked} onToggle={selection.onToggle} className="-my-[10px] -ml-2" />
+        )}
         <Icon name={typeIconName(bead.issue_type)} size={14} style={{ color: typeColor(bead.issue_type) }} />
-        <LinkButton mono className="text-meta" onClick={() => openDetail(bead.id)}>
+        <LinkButton mono data-open-link className="text-meta" onClick={() => openDetail(bead.id)}>
           {bead.id}
         </LinkButton>
         <OriginBadge origin={o} title={o === "human" ? "Human" : "Agent"} />
@@ -244,7 +253,7 @@ export function NeedsYouCard({ bead }: { bead: Bead }) {
           {relTime(bead.updated_at)}
         </span>
       </div>
-      <LinkButton tone="text" className="mb-2 block text-section font-semibold leading-snug" onClick={() => openDetail(bead.id)}>
+      <LinkButton tone="text" data-open-link className="mb-2 block text-section font-semibold leading-snug" onClick={() => openDetail(bead.id)}>
         {bead.title}
       </LinkButton>
       <CardDescription bead={bead} />
@@ -279,7 +288,16 @@ export function NeedsYouCard({ bead }: { bead: Bead }) {
  * the decisions (flags and gates) on the Needs You pages, so work that only needs doing is listed
  * without being mistaken for a question.
  */
-export function AssignedCard({ bead, completed = false }: { bead: Bead; completed?: boolean }) {
+export function AssignedCard({
+  bead,
+  completed = false,
+  selection,
+}: {
+  bead: Bead;
+  completed?: boolean;
+  /** Bulk edit on this card (the all-repos page); absent elsewhere and when the viewer is read-only. */
+  selection?: CardSelection;
+}) {
   const { openDetail, selectedBeadId, selectBead } = useApp();
   // A completed card says when it was closed rather than when it was last touched.
   const when = completed ? (bead.closed_at ?? bead.updated_at) : bead.updated_at;
@@ -292,6 +310,7 @@ export function AssignedCard({ bead, completed = false }: { bead: Bead; complete
       data-completed-card={completed ? "" : undefined}
       aria-current={selectedBeadId === bead.id ? "true" : undefined}
       onFocus={() => selectBead(bead.id)}
+      {...selectableCardProps(selection)}
       className={`rounded-[12px] border bg-[var(--surface)] p-4 focus-visible:outline-none ${
         selectedBeadId === bead.id
           ? "border-[var(--brand)] ring-2 ring-[var(--brand)]/30"
@@ -299,8 +318,11 @@ export function AssignedCard({ bead, completed = false }: { bead: Bead; complete
       }`}
     >
       <div className="mb-1 flex flex-wrap items-center gap-2">
+        {selection?.active && (
+          <BulkCheck id={bead.id} checked={selection.checked} onToggle={selection.onToggle} className="-my-[10px] -ml-2" />
+        )}
         <Icon name={typeIconName(bead.issue_type)} size={14} style={{ color: typeColor(bead.issue_type) }} />
-        <LinkButton mono className="text-meta" onClick={() => openDetail(bead.id)}>
+        <LinkButton mono data-open-link className="text-meta" onClick={() => openDetail(bead.id)}>
           {bead.id}
         </LinkButton>
         <StatusChip status={bead.status} />
@@ -311,7 +333,7 @@ export function AssignedCard({ bead, completed = false }: { bead: Bead; complete
           {relTime(when)}
         </span>
       </div>
-      <LinkButton tone="text" className="block text-section font-semibold leading-snug" onClick={() => openDetail(bead.id)}>
+      <LinkButton tone="text" data-open-link className="block text-section font-semibold leading-snug" onClick={() => openDetail(bead.id)}>
         {bead.title}
       </LinkButton>
     </div>

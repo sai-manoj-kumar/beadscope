@@ -86,6 +86,34 @@ export function BulkBar({
 }
 
 /**
+ * Makes a whole card tick instead of open while Select mode is on or Cmd/Ctrl is held: the props to
+ * spread on the card (a `role="button"` element). For cards that hold their own buttons and fields
+ * (Needs You), where the card itself has no click action: a click on a form control, a link or a
+ * button still does its own job, except one marked `data-open-link` (the id and the title, which
+ * open the bead) that ticks instead. Enter or Space on the focused card ticks it too.
+ */
+export function selectableCardProps(selection: { active: boolean; checked: boolean; onToggle: () => void } | undefined) {
+  if (!selection) return {};
+  const ticks = (e: { metaKey: boolean; ctrlKey: boolean }) => selection.active || isSelectGesture(e);
+  return {
+    "aria-pressed": selection.active ? selection.checked : undefined,
+    onClickCapture: (e: React.MouseEvent<HTMLElement>) => {
+      if (!ticks(e)) return;
+      const control = (e.target as HTMLElement).closest("button, a, input, select, textarea, label");
+      if (control && !control.hasAttribute("data-open-link")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      selection.onToggle();
+    },
+    onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+      if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ") || !ticks(e)) return;
+      e.preventDefault();
+      selection.onToggle();
+    },
+  };
+}
+
+/**
  * The checkbox of a ticked-able row or card. The whole square (44px on phones) is the target, and a
  * click on it does not reach the row, which would tick it a second time. `className` places it.
  */

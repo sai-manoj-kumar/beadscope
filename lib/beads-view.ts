@@ -215,12 +215,17 @@ export function byClosedAtDesc(a: Bead, b: Bead): number {
  * when the current user is known, the other live beads assigned to them.
  */
 export function countNeedsYou(beads: Bead[], actor?: string): number {
-  const index = makeIndex(beads);
-  return (
-    beads.filter(needsHuman).length +
-    beads.filter((b) => readyHumanGate(b, index)).length +
-    beads.filter((b) => assignedToYou(b, actor)).length
-  );
+  const { gates, inbox, mine } = needsYouGroups(beads, makeIndex(beads), actor);
+  return gates.length + inbox.length + mine.length;
+}
+
+/** The three kinds of card on a Needs You page, in the order they are listed. */
+export function needsYouGroups(beads: Bead[], index: Map<string, Bead>, actor: string | undefined) {
+  return {
+    gates: beads.filter((b) => readyHumanGate(b, index)),
+    inbox: beads.filter(needsHuman),
+    mine: beads.filter((b) => assignedToYou(b, actor)),
+  };
 }
 
 export function isBlocked(b: Bead, index: Map<string, Bead>): boolean {

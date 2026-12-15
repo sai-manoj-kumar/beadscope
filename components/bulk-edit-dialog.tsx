@@ -108,11 +108,14 @@ export function BulkEditDialog({
 export function BulkEditTargetsDialog({
   targets,
   assigneeNames,
+  noCloseReason,
   onClose,
   onDone,
 }: {
   targets: BulkTarget[] | null;
   assigneeNames: string[];
+  /** When set, Closed is not offered as a status and this line explains why (Needs You: gates are approved on their own card). */
+  noCloseReason?: string;
   onClose: () => void;
   onDone: (updated: BulkTarget[]) => void;
 }) {
@@ -130,7 +133,7 @@ export function BulkEditTargetsDialog({
         className="max-h-[92dvh] w-[440px] max-w-[100%] gap-0 overflow-y-auto rounded-2xl border border-border bg-[var(--surface)] p-0 shadow-[var(--shadow-lg)]"
       >
         {targets && (
-          <BulkEditForm ids={targets} names={assigneeNames} busy={busy} onBusy={setBusy} onClose={onClose} onDone={onDone} />
+          <BulkEditForm ids={targets} names={assigneeNames} noCloseReason={noCloseReason} busy={busy} onBusy={setBusy} onClose={onClose} onDone={onDone} />
         )}
       </DialogContent>
     </Dialog>
@@ -140,6 +143,7 @@ export function BulkEditTargetsDialog({
 function BulkEditForm({
   ids,
   names,
+  noCloseReason,
   busy,
   onBusy,
   onClose,
@@ -147,6 +151,7 @@ function BulkEditForm({
 }: {
   ids: BulkTarget[];
   names: string[];
+  noCloseReason?: string;
   busy: boolean;
   onBusy: (busy: boolean) => void;
   onClose: () => void;
@@ -260,12 +265,13 @@ function BulkEditForm({
           <span className={labelClass}>Status</span>
           <SelectField value={status} disabled={busy} onChange={(e) => setStatus(e.target.value)}>
             <option value={NO_CHANGE}>No change</option>
-            {[...BULK_STATUSES, BULK_CLOSED].map((s) => (
+            {(noCloseReason ? BULK_STATUSES : [...BULK_STATUSES, BULK_CLOSED]).map((s) => (
               <option key={s} value={s}>
                 {statusLabel(s)}
               </option>
             ))}
           </SelectField>
+          {noCloseReason && <span className="text-meta text-[var(--text-3)]">{noCloseReason}</span>}
         </label>
         {closing && (
           <label className="flex flex-col gap-[6px]">
