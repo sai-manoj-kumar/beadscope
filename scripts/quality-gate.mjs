@@ -18,7 +18,7 @@
 // The phone rules that need a sized viewport (44px targets, 16px fields, nothing past the edge) stay
 // in test-mobile-layout.mjs and test-mobile-shell.mjs. To aim this at a real project while
 // developing (it briefly adds and removes the throwaway project there too):
-//   BEADSCOPE_TEST_URL=http://localhost:3000 QUALITY_PROJECT=beadscope QUALITY_BEAD=<id> node scripts/test-quality-desktop.mjs
+//   BEADSCOPE_TEST_URL=http://localhost:3000 QUALITY_PROJECT=beadscope QUALITY_BEAD=<id> QUALITY_EPIC=<epic id with children> node scripts/test-quality-desktop.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";

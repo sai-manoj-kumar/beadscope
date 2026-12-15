@@ -60,6 +60,8 @@ try {
   const bug = await post(projectId, { title: "a bug", issue_type: "bug" });
   const epic = await post(projectId, { title: "parent epic", issue_type: "epic" });
   const child = await post(projectId, { title: "child of the epic", issue_type: "task", parent: epic });
+  const epic2 = await post(projectId, { title: "second epic", issue_type: "epic" });
+  await post(projectId, { title: "child of the second epic", parent: epic2 });
   const phoneBead = await post(projectId, { title: "phone bead", issue_type: "task" });
 
   browser = await chromium.launch({ executablePath: process.env.BEADSCOPE_BROWSER_EXECUTABLE || undefined });
@@ -89,7 +91,7 @@ try {
   }
   await page.getByRole("menuitem", { name: "Epic" }).click();
   await waitType(plain, "epic");
-  assert.equal(await page.getByRole("dialog").filter({ hasText: "Change" }).count(), 0, "a bead without children changes with no question");
+  assert.equal(await page.getByRole("dialog").filter({ hasText: /Change \S+ to / }).count(), 0, "a bead without children changes with no question");
 
   // The Epics view lists the bead now that it is an epic.
   await page.goto(`${base}/p/${projectId}?view=epics`);
@@ -119,6 +121,7 @@ try {
   await confirm.waitFor({ state: "detached" });
   await page.waitForTimeout(800);
   assert.equal(typeOf(epic), "epic", "Cancel leaves the type alone");
+  assert.equal(await page.locator("[data-bead-drawer]").count(), 1, "Cancel keeps the drawer open");
   await page.getByRole("button", { name: "Change type", exact: true }).click();
   await page.getByRole("menuitem", { name: "Task" }).click();
   await confirm.waitFor();
@@ -127,12 +130,21 @@ try {
   assert.equal(parentOf(child), epic, "the child keeps its parent");
   await page.close();
 
-  // Picking the current type does nothing.
-  page = await open(desktop, child);
+  // The Epics view still lists "second epic" but no longer "parent epic".
+  page = await desktop.newPage();
+  page.setDefaultTimeout(20000);
+  await page.goto(`${base}/p/${projectId}?view=epics`);
+  await page.locator(`[data-epic-id="${epic2}"]`).waitFor();
+  assert.equal(await page.locator(`[data-epic-id="${epic}"]`).count(), 0, "the bead that is no longer an epic left the Epics view");
+  await page.close();
+
+  // Picking the current type (Epic, on an epic with children) asks nothing and changes nothing.
+  page = await open(desktop, epic2);
   await page.getByRole("button", { name: "Change type", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Task" }).click();
+  await page.getByRole("menuitem", { name: "Epic" }).click();
   await page.waitForTimeout(600);
-  assert.equal(await page.getByRole("dialog").filter({ hasText: /^Change / }).count(), 0, "picking the current type asks nothing");
+  assert.equal(await page.getByRole("dialog").filter({ hasText: /Change \S+ to / }).count(), 0, "picking the current type asks nothing");
+  assert.equal(typeOf(epic2), "epic");
   await page.close();
 
   // Phone: the button and the rows are 44px targets, and the chooser is a bottom sheet.
@@ -143,6 +155,13 @@ try {
   assert.ok(box && box.width >= 44 && box.height >= 44, `Change type is at least 44px on a phone (${box?.width}x${box?.height})`);
   await button.click();
   const sheet = page.locator('[data-slot="sheet-content"][data-side="bottom"]');
+  await sheet.waitFor();
+  await page.waitForTimeout(500);
+  // Escape closes the chooser only; the drawer stays.
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "detached" });
+  assert.equal(await page.locator("[data-bead-drawer]").count(), 1, "Escape closes the chooser, not the drawer");
+  await button.click();
   await sheet.waitFor();
   await page.waitForTimeout(500);
   const rows = sheet.getByRole("button");

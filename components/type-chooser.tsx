@@ -56,13 +56,19 @@ export function ChangeTypeButton({
 }) {
   const mobile = useIsMobile();
   const [open, setOpen] = React.useState(false);
-  const [confirming, setConfirming] = React.useState<BeadType | null>(null);
+  // The type being confirmed stays set while the dialog fades out, so its text does not blank.
+  const [target, setTarget] = React.useState<BeadType>("task");
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
 
   const pick = (type: BeadType) => {
+    // A second tap while the sheet is still fading out must not apply the change twice.
+    if (!open) return;
     setOpen(false);
     if (type === current) return;
-    if (current === "epic" && childCount > 0) setConfirming(type);
-    else onChange(type);
+    if (current === "epic" && childCount > 0) {
+      setTarget(type);
+      setConfirmOpen(true);
+    } else onChange(type);
   };
 
   const button = (extra?: Omit<React.ComponentProps<"button">, "aria-label">) => (
@@ -86,6 +92,7 @@ export function ChangeTypeButton({
               </div>
               <div className="flex max-h-[70dvh] flex-col gap-1 overflow-y-auto p-2">
                 {BEAD_TYPES.map((type) => (
+                  // A raw button: each type is a whole clickable row (icon, name, check), not a control with its own look.
                   <button
                     key={type}
                     type="button"
@@ -103,7 +110,7 @@ export function ChangeTypeButton({
       ) : (
         <DropdownMenu open={open} onOpenChange={setOpen}>
           <DropdownMenuTrigger render={button()} />
-          <DropdownMenuContent align="end" className="w-[200px]">
+          <DropdownMenuContent align="end" aria-label={LABEL} className="w-[200px]">
             <DropdownMenuLabel>{LABEL}</DropdownMenuLabel>
             {BEAD_TYPES.map((type) => (
               <DropdownMenuItem
@@ -118,28 +125,27 @@ export function ChangeTypeButton({
         </DropdownMenu>
       )}
 
-      <Dialog open={confirming !== null} onOpenChange={(next) => !next && setConfirming(null)}>
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent className="w-[420px] max-w-[100%] gap-0 rounded-2xl border border-border bg-[var(--surface)] p-0 shadow-[var(--shadow-lg)]">
           <div className="border-b border-border p-[17px_20px]">
             <DialogTitle className="text-section font-semibold">
-              Change {id} to {confirming ? typeLabel(confirming).toLowerCase() : ""}?
+              Change {id} to {typeLabel(target).toLowerCase()}?
             </DialogTitle>
             <DialogDescription className="text-meta text-[var(--text-3)]">
               {epicLeaveWarning(id, childCount)}
             </DialogDescription>
           </div>
           <div className="flex justify-end gap-2 p-[12px_20px]">
-            <Button onClick={() => setConfirming(null)}>Cancel</Button>
+            <Button onClick={() => setConfirmOpen(false)}>Cancel</Button>
             <BrandButton
               size="sm"
               icon="check"
               onClick={() => {
-                const type = confirming;
-                setConfirming(null);
-                if (type) onChange(type);
+                setConfirmOpen(false);
+                onChange(target);
               }}
             >
-              {confirming ? `Change to ${typeLabel(confirming).toLowerCase()}` : LABEL}
+              Change to {typeLabel(target).toLowerCase()}
             </BrandButton>
           </div>
         </DialogContent>

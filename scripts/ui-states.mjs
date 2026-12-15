@@ -67,6 +67,8 @@ export async function visitStates(page, { device, projectUrl, beadId = "", epicI
       await onState("change-type", chooser);
       await page.keyboard.press("Escape");
       await page.locator(chooser).waitFor({ state: "detached", timeout: 8000 });
+      // Escape closed the chooser only, not the drawer behind it.
+      await page.locator(`${SHEET}[data-side="right"]`).waitFor({ timeout: 3000 });
     });
     await attempt("change-type-confirm", async () => {
       await page.goto(`${projectUrl}?view=board&bead=${epicId}`, { waitUntil: "domcontentloaded" });
