@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/sheet";
 import { Icon, typeIconName } from "@/components/icons";
 import { OriginBadge, PriorityChip } from "@/components/board/bead-card";
+import { ChangeTypeButton } from "@/components/type-chooser";
 import { CopyableId } from "@/components/copyable-id";
 import { useApp, type DetailAction } from "@/components/app-context";
 import { AssigneeAvatar } from "@/components/assignee-picker";
@@ -481,6 +482,15 @@ function DrawerBody({
           >
             <Icon name="pencil" size={15} />
           </IconBtn>
+        )}
+        {!readOnly && (
+          <ChangeTypeButton
+            id={bead.id}
+            current={bead.issue_type}
+            childCount={kids.length}
+            disabled={update.isPending}
+            onChange={(type) => update.mutate({ id: bead.id, patch: { issue_type: type } })}
+          />
         )}
         {!readOnly && (
           <IconBtn title="Clone bead" onClick={() => openCreate({ cloneOf: bead.id })}>
