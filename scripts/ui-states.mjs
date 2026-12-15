@@ -82,9 +82,9 @@ export async function visitStates(page, { device, projectUrl, beadId = "", origi
   });
 
   // Bulk edit: the List's Select mode (checkboxes and the selection bar), then the dialog it opens.
-  // The Board and Focus have the same Select mode on their cards.
-  const selectMode = async (view) => {
-    await page.goto(`${projectUrl}?view=${view}`, { waitUntil: "domcontentloaded" });
+  // The Board, Focus, Epics and the all-repos pages have the same Select mode on their rows and cards.
+  const selectMode = async (view, url = `${projectUrl}?view=${view}`) => {
+    await page.goto(url, { waitUntil: "domcontentloaded" });
     await page.locator("h1").first().waitFor({ timeout: 15000 });
     await settle(900);
     // Phones have a Select button; on desktop a Cmd-click on a row starts the selection.
@@ -112,12 +112,17 @@ export async function visitStates(page, { device, projectUrl, beadId = "", origi
     await settle(300);
     await onState("bulk-edit-dates", DIALOG);
   });
-  for (const view of ["board", "focus"]) {
+  for (const view of ["board", "focus", "epics"]) {
     await attempt(`bulk-select-${view}`, async () => {
       await selectMode(view);
       await onState(`bulk-select-${view}`, "");
     });
   }
+  // The all-repos Agent Queue (Needs You is below: the Demo data has nothing waiting there, so it needs the sample card).
+  await attempt("bulk-select-agent-queue-all", async () => {
+    await selectMode("agent-queue-all", `${origin}/agent-queue`);
+    await onState("bulk-select-agent-queue-all", "");
+  });
 
   await attempt("palette", async () => {
     await openBoard();
@@ -250,6 +255,11 @@ export async function visitStates(page, { device, projectUrl, beadId = "", origi
         await onState(name, "");
       });
     }
+    // Select mode on the all-repos Needs You page, on the sample completed card (the page's only card in the Demo data).
+    await attempt("bulk-select-needs-you-all", async () => {
+      await selectMode("needs-you-all", `${origin}/needs-you?done=1`);
+      await onState("bulk-select-needs-you-all", "");
+    });
   } finally {
     await page.unroute(/\/api\/p\/[^/]+\/beads(\?.*)?$/, sampleCompleted);
   }

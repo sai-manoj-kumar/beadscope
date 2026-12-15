@@ -31,6 +31,7 @@ const NEEDS_WRITABLE = new Set([
   "test-clone-bead.mjs", // clones a bead in a throwaway project
   "test-bulk-edit.mjs", // bulk-edits beads in a throwaway project
   "test-bulk-edit-views.mjs", // bulk-edits beads on the Board, Focus and Agent Queue in two throwaway projects
+  "test-bulk-edit-epics-needs-you.mjs", // bulk-edits beads on the Epics and all-repos Needs You pages in three throwaway projects
   "test-mobile-header.mjs",
   "test-mobile-drawer.mjs",
   "test-quality-phone.mjs", // opens the create dialog and the drawer editor
