@@ -6,7 +6,7 @@ import { AppProvider } from "@/components/app-context";
 import { assigneeNameList } from "@/components/assignee-picker";
 import type { CardSelection } from "@/components/board/bead-card";
 import { BulkBar, SelectButton } from "@/components/bulk-bar";
-import { BulkEditTargetsDialog } from "@/components/bulk-edit-dialog";
+import { BulkEditTargetsDialog, GATE_NO_CLOSE } from "@/components/bulk-edit-dialog";
 import { RepoBeadDrawer, useRepoDrawer } from "@/components/repo-bead-drawer";
 import { CompletedHeading, CompletedToggle, DONE_PARAM } from "@/components/completed-toggle";
 import { IconButton, SelectField } from "@/components/controls";
@@ -213,11 +213,7 @@ export function AllNeedsYouView() {
         targets={bulkTargets}
         assigneeNames={assigneeNames}
         // Approving a gate is its own action (Approve or Reject on its card); a bulk edit must not do it by closing.
-        noCloseReason={
-          bulkTargets?.some((t) => gateKeys.has(targetKey(t)))
-            ? "Approval gates are approved on their own card, so Closed is not offered here."
-            : undefined
-        }
+        noCloseReason={bulkTargets?.some((t) => gateKeys.has(targetKey(t))) ? GATE_NO_CLOSE : undefined}
         onClose={() => setBulkTargets(null)}
         onDone={(updated) => bulk.deselect(updated.map(targetKey))}
       />

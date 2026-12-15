@@ -173,6 +173,31 @@ try {
   assert.equal(await bar(page).count(), 0, "Epics: the selection is cleared after a successful edit");
   await page.close();
 
+  // A gate sits in the No epic section here (it is not an epic and has no parent): it can be ticked, but
+  // the dialog never offers Closed while it is ticked, as on Needs You.
+  const epicGateOut = ep.bd(["gate", "create", "--type", "human", "--blocks", o2, "--title", "Approve from the epics page", "--reason", "check", "--json"]);
+  const epicGate = JSON.parse(epicGateOut).id ?? epicGateOut.match(/\b[a-z]+-[a-z0-9]+\b/)?.[0];
+  assert.ok(epicGate, `the epics-page gate was created (${epicGateOut})`);
+  page = await open(desktop, epicsUrl, `[data-keyboard-bead-id="${epicGate}"]`);
+  await row(page, o1).dispatchEvent("click", { ctrlKey: true, bubbles: true });
+  await bar(page).waitFor();
+  await row(page, epicGate).click(); // selecting: a plain click ticks
+  await bar(page).getByText("2 selected").waitFor();
+  await bar(page).getByRole("button", { name: "Bulk edit" }).click();
+  await dialog(page).waitFor();
+  const epicStatuses = await dialog(page).getByLabel("Status").locator("option").allTextContents();
+  assert.ok(!epicStatuses.some((s) => /closed/i.test(s)), `Epics: Closed is not offered while a gate is ticked (${epicStatuses.join(", ")})`);
+  await dialog(page).getByText(/Approval gates are approved on their own card/).waitFor();
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await dialog(page).waitFor({ state: "detached" });
+  // Alt+Enter on a focused epic expands it without ticking (Enter alone ticks while selecting).
+  await row(page, epic).focus();
+  await page.keyboard.press("Alt+Enter");
+  await row(page, c1).waitFor();
+  await bar(page).getByText("2 selected").waitFor();
+  await page.close();
+  ep.bd(["close", epicGate, "--force"]); // this repo's gate would otherwise be a fourth card on the Needs You page below
+
   // Phone: the Select button shows 44px checkboxes on epics, children and orphans.
   page = await open(phone, epicsUrl, `[data-keyboard-bead-id="${epic}"]`);
   await page.getByRole("button", { name: "Select", exact: true }).click();

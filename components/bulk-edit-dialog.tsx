@@ -22,13 +22,15 @@ import {
 } from "@/lib/bulk-edit";
 import { DateTimeInput } from "@/components/date-time-input";
 import { inputValueToDue } from "@/lib/due-input";
-import { prioLabel, statusLabel } from "@/lib/beads-view";
+import { isHumanGate, prioLabel, statusLabel } from "@/lib/beads-view";
 
 const NO_CHANGE = "__keep__";
 const UNASSIGNED = "__unassigned__";
 /** What a date option does: leave each bead's own date, set one date on all of them, or clear it. */
 type DateMode = typeof NO_CHANGE | "set" | "clear";
-const labelClass = "text-label font-medium text-[var(--text-2)]";
+/** Shown instead of the Closed option while an approval gate is among the beads. */
+export const GATE_NO_CLOSE = "Approval gates are approved on their own card, so Closed is not offered here.";
+const labelClass ="text-label font-medium text-[var(--text-2)]";
 
 /** The `due` / `defer` value for a date option: "" clears, an ISO timestamp sets, undefined leaves it alone. */
 function dateChange(mode: DateMode, value: string): string | undefined {
@@ -87,13 +89,16 @@ export function BulkEditDialog({
   /** Called with the ids that were updated, so the caller can drop them from the selection. */
   onDone: (updated: string[]) => void;
 }) {
-  const { projectId } = useApp();
+  const { projectId, beads } = useApp();
   const assigneeNames = useAssigneeNames();
   const targets = React.useMemo(() => ids && ids.map((id) => ({ projectId, id })), [ids, projectId]);
+  // Closing a human-approval gate approves it, which has its own button; a bulk edit never does it.
+  const hasGate = !!ids && ids.some((id) => { const b = beads.find((x) => x.id === id); return !!b && isHumanGate(b); });
   return (
     <BulkEditTargetsDialog
       targets={targets}
       assigneeNames={assigneeNames}
+      noCloseReason={hasGate ? GATE_NO_CLOSE : undefined}
       onClose={onClose}
       onDone={(updated) => onDone(updated.map((t) => t.id))}
     />
@@ -176,7 +181,8 @@ function BulkEditForm({
   const changes: BulkChanges = {
     priority: priority === NO_CHANGE ? undefined : Number(priority),
     assignee: assignee === NO_CHANGE ? undefined : assignee === UNASSIGNED ? "" : assignee,
-    status: status === NO_CHANGE ? undefined : (status as BulkChanges["status"]),
+    // Closed picked before a gate turned up among the beads (the list refreshed): treat it as No change.
+    status: status === NO_CHANGE || (noCloseReason && status === BULK_CLOSED) ? undefined : (status as BulkChanges["status"]),
     closeReason: closeReason.trim() || undefined,
     addLabels: parseLabels(addLabels),
     removeLabels: parseLabels(removeLabels),
@@ -263,7 +269,7 @@ function BulkEditForm({
         </label>
         <label className="flex flex-col gap-[6px]">
           <span className={labelClass}>Status</span>
-          <SelectField value={status} disabled={busy} onChange={(e) => setStatus(e.target.value)}>
+          <SelectField value={noCloseReason && status === BULK_CLOSED ? NO_CHANGE : status} disabled={busy} onChange={(e) => setStatus(e.target.value)}>
             <option value={NO_CHANGE}>No change</option>
             {(noCloseReason ? BULK_STATUSES : [...BULK_STATUSES, BULK_CLOSED]).map((s) => (
               <option key={s} value={s}>

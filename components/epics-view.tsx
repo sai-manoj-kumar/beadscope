@@ -314,7 +314,8 @@ export function EpicsView({
                     if (ev.target !== ev.currentTarget) return;
                     if (ev.key === "Enter" || ev.key === " ") {
                       ev.preventDefault();
-                      if (selection && (selection.active || isSelectGesture(ev))) selection.onToggle();
+                      // While selecting Enter ticks, so Alt+Enter is the keyboard way to expand or collapse (the chevron is not focusable).
+                      if (selection && !ev.altKey && (selection.active || isSelectGesture(ev))) selection.onToggle();
                       else setExpanded((st) => ({ ...st, [e.id]: !isOpen }));
                     }
                   }}
