@@ -2,9 +2,12 @@
 import * as React from "react";
 import { Icon, typeIconName } from "@/components/icons";
 import { Button } from "@/components/controls";
-import { OriginBadge, PriorityChip } from "@/components/board/bead-card";
+import { OriginBadge, PriorityChip, type CardSelection } from "@/components/board/bead-card";
 import { useApp } from "@/components/app-context";
 import { AssigneeAvatar } from "@/components/assignee-picker";
+import { BulkBar, BulkCheck, SelectButton, isSelectGesture } from "@/components/bulk-bar";
+import { BulkEditDialog } from "@/components/bulk-edit-dialog";
+import { useBulkSelect } from "@/hooks/use-bulk-select";
 import { PageHeader } from "@/components/page-header";
 import { BrandButton } from "@/components/brand-button";
 import { StatusChip } from "@/components/chip";
@@ -48,24 +51,42 @@ function LabelChips({ labels, max }: { labels: string[]; max: number }) {
 }
 
 /** One bead row, under an epic or under the "No epic" section. */
-function ChildRow({ k }: { k: Bead }) {
+function ChildRow({ k, selection }: { k: Bead; selection?: CardSelection }) {
   const { humanAllowlist, selectedBeadId, selectBead, openDetail } = useApp();
   const o = beadOrigin(k, humanAllowlist);
+  // Cmd (Mac) or Ctrl (Windows) starts a selection; once one is going, a plain click ticks too.
+  const act = (e: { metaKey: boolean; ctrlKey: boolean }) => {
+    if (selection && (selection.active || isSelectGesture(e))) {
+      selection.onToggle();
+    } else {
+      selectBead(k.id);
+      openDetail(k.id);
+    }
+  };
   return (
     <div
       role="button"
       tabIndex={0}
       data-keyboard-bead-id={k.id}
       aria-current={selectedBeadId === k.id ? "true" : undefined}
+      aria-pressed={selection?.active ? selection.checked : undefined}
       onFocus={() => selectBead(k.id)}
-      onClick={() => {
-        selectBead(k.id);
-        openDetail(k.id);
+      onClick={act}
+      onKeyDown={(e) => {
+        // Cmd/Ctrl+Enter or Space ticks, the keyboard twin of Cmd/Ctrl-click; a plain Enter still opens (the app's own shortcut).
+        if (e.target !== e.currentTarget || !selection) return;
+        if ((e.key === "Enter" || e.key === " ") && (selection.active || isSelectGesture(e))) {
+          e.preventDefault();
+          selection.onToggle();
+        }
       }}
       className={`flex cursor-pointer items-center gap-[11px] rounded-[9px] p-[9px_12px] hover:bg-[var(--surface)] focus-visible:outline-none max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1 max-md:py-3 ${
         selectedBeadId === k.id ? "ring-2 ring-inset ring-[var(--brand)]" : ""
       }`}
     >
+      {selection?.active && (
+        <BulkCheck id={k.id} checked={selection.checked} onToggle={selection.onToggle} className="-my-[10px] -ml-2 max-md:-order-3" />
+      )}
       <span
         className="h-2 w-2 flex-shrink-0 rounded-full max-md:-order-1"
         style={{ background: catColor(k.status) }}
@@ -144,6 +165,31 @@ export function EpicsView({
         a.id.localeCompare(b.id),
     );
 
+  const kidsOf = (epicId: string) =>
+    childrenOf(epicId, beads)
+      .filter((k) => !hideClosed || k.status !== "closed")
+      .sort((a, b) => Number(a.status === "closed") - Number(b.status === "closed") || a.priority - b.priority);
+  // Auto-expand the epic we jumped to (until the user toggles it).
+  const isEpicOpen = (epicId: string) => expanded[epicId] ?? epicId === focusEpic?.id;
+
+  // Bulk edit: Cmd/Ctrl-click a row (or Select, on phones) to tick rows, then change them together.
+  // Each bead is ticked on its own: ticking an epic does not tick its children. Only rows that are
+  // showing count (a collapsed epic's children and a collapsed "No epic" section are not), so Select
+  // all and Bulk edit never reach a bead the user cannot see. A bead listed twice (an epic that is
+  // also another epic's child) is one tick.
+  const visibleIds = Array.from(
+    new Set([
+      ...epics.flatMap((e) => [e.id, ...(isEpicOpen(e.id) ? kidsOf(e.id).map((k) => k.id) : [])]),
+      ...(noEpicAll.length > 0 && noEpicOpen ? noEpic.map((k) => k.id) : []),
+    ]),
+  );
+  const bulk = useBulkSelect(visibleIds);
+  // The beads the dialog works on, fixed when Bulk edit is clicked (see the List view).
+  const [bulkIds, setBulkIds] = React.useState<string[] | null>(null);
+  const selectedIds = visibleIds.filter((id) => bulk.selected.has(id));
+  const selectionFor = (id: string): CardSelection | undefined =>
+    readOnly ? undefined : { active: bulk.active, checked: bulk.selected.has(id), onToggle: () => bulk.toggle(id) };
+
   // Consume each focus request after scrolling. Keeping a handled request in
   // AppShell made its closed-epic exception permanent, so "Hide closed" could
   // never hide that epic and returning to this view focused it again.
@@ -192,6 +238,7 @@ export function EpicsView({
             progress = closed ÷ children
         </>}
         actions={<>
+          {!readOnly && <SelectButton active={bulk.active} onToggle={() => (bulk.active ? bulk.clear() : bulk.setSelecting(true))} />}
           {/* Beside New epic rather than in `controls`: on a phone `controls`
               is a full-width row of its own, which this one button filled. The
               text is visually hidden under md and stays the accessible name. */}
@@ -213,19 +260,33 @@ export function EpicsView({
         </>}
       />
 
+      {!readOnly && bulk.active && (
+        <BulkBar
+          selected={selectedIds.length}
+          total={visibleIds.length}
+          onSelectAll={bulk.selectAll}
+          onEdit={() => setBulkIds(selectedIds)}
+          onClear={bulk.clear}
+        />
+      )}
+      <BulkEditDialog ids={bulkIds} onClose={() => setBulkIds(null)} onDone={bulk.deselect} />
+
       <div className="bd-scroll min-h-0 flex-1 overflow-y-auto p-[20px_22px] max-md:p-[12px_16px_24px]">
         <div className="mx-auto flex max-w-[880px] flex-col gap-[14px]">
           {epics.map((e) => {
             const { closed, total, pct } = epicProgress(e.id, beads);
-            const kids = childrenOf(e.id, beads)
-              .filter((k) => !hideClosed || k.status !== "closed")
-              .sort(
-                (a, b) =>
-                  Number(a.status === "closed") - Number(b.status === "closed") ||
-                  a.priority - b.priority,
-              );
-            // Auto-expand the epic we jumped to (until the user toggles it).
-            const isOpen = expanded[e.id] ?? e.id === focusEpic?.id;
+            const kids = kidsOf(e.id);
+            const isOpen = isEpicOpen(e.id);
+            const selection = selectionFor(e.id);
+            // Cmd (Mac) or Ctrl (Windows) starts a selection; once one is going, a plain click ticks instead of expanding.
+            const act = (ev: { metaKey: boolean; ctrlKey: boolean }) => {
+              if (selection && (selection.active || isSelectGesture(ev))) {
+                selection.onToggle();
+              } else {
+                selectBead(e.id);
+                setExpanded((st) => ({ ...st, [e.id]: !isOpen }));
+              }
+            };
             return (
               <section
                 key={e.id}
@@ -246,16 +307,16 @@ export function EpicsView({
                   data-keyboard-bead-id={e.id}
                   aria-current={selectedBeadId === e.id ? "true" : undefined}
                   aria-expanded={isOpen}
+                  aria-pressed={selection?.active ? selection.checked : undefined}
                   onFocus={() => selectBead(e.id)}
-                  onClick={() => {
-                    selectBead(e.id);
-                    setExpanded((st) => ({ ...st, [e.id]: !isOpen }));
-                  }}
+                  onClick={act}
                   onKeyDown={(ev) => {
                     if (ev.target !== ev.currentTarget) return;
                     if (ev.key === "Enter" || ev.key === " ") {
                       ev.preventDefault();
-                      setExpanded((st) => ({ ...st, [e.id]: !isOpen }));
+                      // While selecting Enter ticks, so Alt+Enter is the keyboard way to expand or collapse (the chevron is not focusable).
+                      if (selection && !ev.altKey && (selection.active || isSelectGesture(ev))) selection.onToggle();
+                      else setExpanded((st) => ({ ...st, [e.id]: !isOpen }));
                     }
                   }}
                   title={isOpen ? "Hide children" : "Show children"}
@@ -266,6 +327,9 @@ export function EpicsView({
                     isOpen ? "" : "rounded-b-[13px]"
                   } ${selectedBeadId === e.id ? "ring-2 ring-inset ring-[var(--brand)]" : ""}`}
                 >
+                  {selection?.active && (
+                    <BulkCheck id={e.id} checked={selection.checked} onToggle={selection.onToggle} className="-my-[10px] -ml-2" />
+                  )}
                   <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-[10px] bg-[var(--brand-weak)] text-[var(--brand)]">
                     <Icon name="target" size={19} />
                   </div>
@@ -349,7 +413,7 @@ export function EpicsView({
                 {isOpen && (
                   <div className="border-t border-border bg-[var(--surface-2)] p-[6px]">
                     {kids.map((k) => (
-                      <ChildRow key={k.id} k={k} />
+                      <ChildRow key={k.id} k={k} selection={selectionFor(k.id)} />
                     ))}
                     <Button
                       variant="ghost"
@@ -414,7 +478,7 @@ export function EpicsView({
               {noEpicOpen && (
                 <div className="border-t border-border bg-[var(--surface-2)] p-[6px]">
                   {noEpic.map((k) => (
-                    <ChildRow key={k.id} k={k} />
+                    <ChildRow key={k.id} k={k} selection={selectionFor(k.id)} />
                   ))}
                   {noEpic.length === 0 && (
                     <div className="p-[9px_12px] text-body text-[var(--text-3)]">
