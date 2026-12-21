@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Trash2, EyeOff, FlaskConical, FolderGit2, Loader2 } from "lucide-react";
+import { Plus, Trash2, EyeOff, FlaskConical, FolderGit2, Loader2, ChevronDown, ChevronRight, ArrowUp, ArrowDown } from "lucide-react";
 import { Icon } from "@/components/icons";
 import { BrandButton } from "@/components/brand-button";
 import { NeedsYouBadge } from "@/components/needs-you-badge";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { IconButton, LinkButton } from "@/components/controls";
+import { Button, IconButton, LinkButton, SelectField, TextInput } from "@/components/controls";
 import { useProjects } from "@/hooks/use-projects";
 import { FolderBrowserModal } from "@/components/folder-browser-modal";
 import { api, type ProjectInfo } from "@/lib/api-client";
@@ -20,10 +20,27 @@ const ENTRY_LINK =
 export function Launcher() {
   const { data, isLoading } = useProjects();
   const [addOpen, setAddOpen] = React.useState(false);
+  const [manageGroups, setManageGroups] = React.useState(false);
+  const [newGroup, setNewGroup] = React.useState("");
+  const [collapsed, setCollapsed] = React.useState<string[]>([]);
+  const qc = useQueryClient();
 
   const projects = data?.projects ?? [];
   const demo = projects.find((p) => p.id === "demo");
   const real = projects.filter((p) => p.id !== "demo");
+  const groups = data?.groups ?? [];
+  React.useEffect(() => {
+    const saved = window.localStorage.getItem("beadscope-launcher-collapsed-groups");
+    if (saved) {
+      try {
+        const ids = JSON.parse(saved) as unknown;
+        if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) window.setTimeout(() => setCollapsed(ids), 0);
+      } catch { window.localStorage.removeItem("beadscope-launcher-collapsed-groups"); }
+    }
+  }, []);
+  const saveGroups = (next: typeof groups) => api.saveConfig({ projectGroups: next }).then(() => qc.invalidateQueries({ queryKey: ["projects"] })).catch((e) => toast.error((e as Error).message));
+  const moveProject = (id: string, groupId: string | null) => api.projects.setGroup(id, groupId).then(() => qc.invalidateQueries({ queryKey: ["projects"] })).catch((e) => toast.error((e as Error).message));
+  const renderCards = (items: typeof real) => <div className="grid grid-cols-[repeat(auto-fill,minmax(248px,1fr))] gap-[14px]">{items.map((p) => <ProjectCard key={p.id} project={p} groups={groups} onGroupChange={moveProject} />)}</div>;
 
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-background text-foreground">
@@ -54,20 +71,48 @@ export function Launcher() {
           <h2 className="text-body font-semibold uppercase tracking-[.03em] text-[var(--text-3)]">
             Projects
           </h2>
-          <BrandButton icon="plus" onClick={() => setAddOpen(true)}>Add project</BrandButton>
+          <div className="flex gap-2">
+            <Button variant="outline" icon="settings" onClick={() => setManageGroups((v) => !v)} aria-expanded={manageGroups}>Groups</Button>
+            <BrandButton icon="plus" onClick={() => setAddOpen(true)}>Add project</BrandButton>
+          </div>
         </div>
+
+        {manageGroups && <section aria-label="Manage project groups" className="mb-4 rounded-xl border border-border bg-[var(--surface-2)] p-3">
+          <form className="mb-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); const name = newGroup.trim(); if (!name) return; saveGroups([...groups, { id: `group-${Date.now().toString(36)}`, name }]); setNewGroup(""); }}>
+            <TextInput aria-label="New group name" placeholder="New group name" value={newGroup} onChange={(e) => setNewGroup(e.target.value)} />
+            <Button type="submit" icon="plus" disabled={!newGroup.trim()}>Create group</Button>
+          </form>
+          <div className="space-y-2">{groups.map((group, index) => <div key={group.id} className="flex items-center gap-2">
+            <TextInput aria-label={`Rename ${group.name}`} defaultValue={group.name} onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== group.name) saveGroups(groups.map((g) => g.id === group.id ? { ...g, name } : g)); else e.target.value = group.name; }} />
+            <IconButton label={`Move ${group.name} up`} disabled={index === 0} onClick={() => { const next = [...groups]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; saveGroups(next); }}><ArrowUp size={14} /></IconButton>
+            <IconButton label={`Move ${group.name} down`} disabled={index === groups.length - 1} onClick={() => { const next = [...groups]; [next[index + 1], next[index]] = [next[index], next[index + 1]]; saveGroups(next); }}><ArrowDown size={14} /></IconButton>
+            <IconButton label={`Delete ${group.name}`} danger onClick={() => saveGroups(groups.filter((g) => g.id !== group.id))}><Trash2 size={14} /></IconButton>
+          </div>)}</div>
+        </section>}
 
         {isLoading ? (
           <div className="flex h-[200px] items-center justify-center text-[var(--text-3)]">
             <Loader2 size={20} className="animate-spin" />
           </div>
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(248px,1fr))] gap-[14px]">
-            {demo && <DemoCard />}
-            {real.map((p) => (
-              <ProjectCard key={p.id} project={p} />
-            ))}
-            {real.length === 0 && (
+          <div className="space-y-5">
+            {demo && <div className="grid grid-cols-[repeat(auto-fill,minmax(248px,1fr))] gap-[14px]"><DemoCard /></div>}
+            {groups.map((group) => {
+              const members = real.filter((p) => p.groupId === group.id);
+              const isCollapsed = collapsed.includes(group.id);
+              return <section key={group.id} aria-label={`${group.name} group`}>
+                {/* The whole heading row is the disclosure control for its project section. */}
+                <button type="button" className="tap-target mb-2 flex items-center gap-2 text-section font-semibold" aria-expanded={!isCollapsed} onClick={() => setCollapsed((old) => { const next = isCollapsed ? old.filter((id) => id !== group.id) : [...old, group.id]; window.localStorage.setItem("beadscope-launcher-collapsed-groups", JSON.stringify(next)); return next; })}>
+                  {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}{group.name}<span className="text-meta font-normal text-[var(--text-3)]">{members.length}</span>
+                </button>
+                {!isCollapsed && renderCards(members)}
+              </section>;
+            })}
+            {real.some((p) => !p.groupId || !groups.some((g) => g.id === p.groupId)) && <section aria-label="Ungrouped projects">
+              {groups.length > 0 && <h3 className="mb-2 text-section font-semibold">Ungrouped</h3>}
+              {renderCards(real.filter((p) => !p.groupId || !groups.some((g) => g.id === p.groupId)))}
+            </section>}
+            {real.length === 0 && !demo && (
               <button
                 onClick={() => setAddOpen(true)}
                 className="flex min-h-[112px] flex-col items-center justify-center gap-2 rounded-[13px] border border-dashed border-[var(--border-strong)] p-5 text-[var(--text-3)] hover:border-[var(--brand)] hover:text-[var(--brand)]"
@@ -179,7 +224,7 @@ function DemoCard() {
   );
 }
 
-function ProjectCard({ project }: { project: ProjectInfo }) {
+function ProjectCard({ project, groups, onGroupChange }: { project: ProjectInfo; groups: { id: string; name: string }[]; onGroupChange: (id: string, groupId: string | null) => void }) {
   const router = useRouter();
   const qc = useQueryClient();
   const remove = useMutation({
@@ -228,6 +273,10 @@ function ProjectCard({ project }: { project: ProjectInfo }) {
       <div className="truncate text-left font-mono text-meta text-[var(--text-3)]" dir="rtl" title={project.path ?? ""}>
         {project.path}
       </div>
+      {groups.length > 0 && <SelectField aria-label={`Group for ${project.name}`} value={project.groupId ?? ""} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => { e.stopPropagation(); onGroupChange(project.id, e.target.value || null); }}>
+        <option value="">Ungrouped</option>
+        {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+      </SelectField>}
     </CardShell>
   );
 }

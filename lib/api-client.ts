@@ -83,9 +83,11 @@ export interface ProjectInfo {
   addedAt?: string;
   lastOpened?: string;
   hasBeads: boolean;
+  groupId?: string;
 }
 export interface ProjectsResponse {
   projects: ProjectInfo[];
+  groups: { id: string; name: string }[];
   /** The built-in Demo project is left out of `projects` because the user hid it. */
   demoHidden?: boolean;
 }
@@ -343,6 +345,8 @@ export const api = {
         method: "PATCH",
         body: JSON.stringify({ name }),
       }),
+    setGroup: (id: string, groupId: string | null) =>
+      request<ProjectInfo>(`/api/projects/${enc(id)}`, { method: "PATCH", body: JSON.stringify({ groupId }) }),
   },
 
   fs: {
