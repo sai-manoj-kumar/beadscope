@@ -22,7 +22,7 @@ export async function GET() {
   // that lists projects, and the all-repos pages built on that list, drop it together.
   const demoHidden = getConfig().hideDemo;
   const projects = [...(demoHidden ? [] : [DEMO_PROJECT]), ...listProjects()].map(annotate);
-  return ok({ projects, demoHidden });
+  return ok({ projects, groups: getConfig().projectGroups, demoHidden });
 }
 
 const addSchema = z.object({ path: z.string().min(1) });

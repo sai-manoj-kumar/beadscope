@@ -21,7 +21,10 @@ export interface ProjectEntry {
   /** ISO timestamps. */
   addedAt: string;
   lastOpened: string;
+  groupId?: string;
 }
+
+export interface ProjectGroup { id: string; name: string }
 
 export interface AppConfig {
   humanActor: string;
@@ -30,6 +33,7 @@ export interface AppConfig {
   agents: AgentIdentity[];
   pollIntervalMs: number;
   projects: ProjectEntry[];
+  projectGroups: ProjectGroup[];
   /**
    * Manual board ordering, kept app-local (NOT in beads): projectId → columnId →
    * ordered bead ids. Lets users drag beads within a column to set work order.
@@ -140,6 +144,7 @@ function defaults(): AppConfig {
     // drives fast updates; this interval only backstops a dropped stream.
     pollIntervalMs: 30000,
     projects: [],
+    projectGroups: [],
     orders: {},
     gamification: false,
     hideDemo: false,
@@ -222,6 +227,7 @@ function sanitizeProjects(input: unknown): ProjectEntry[] {
       name: typeof e.name === "string" && e.name ? e.name : path.basename(e.path) || e.path,
       addedAt: typeof e.addedAt === "string" ? e.addedAt : new Date().toISOString(),
       lastOpened: typeof e.lastOpened === "string" ? e.lastOpened : new Date().toISOString(),
+      ...(typeof e.groupId === "string" ? { groupId: e.groupId } : {}),
     });
   }
   return out;
@@ -294,6 +300,7 @@ export function getConfig(): AppConfig {
     pollIntervalMs:
       typeof onDisk?.pollIntervalMs === "number" ? onDisk.pollIntervalMs : d.pollIntervalMs,
     projects: sanitizeProjects(onDisk?.projects),
+    projectGroups: sanitizeProjectGroups(onDisk?.projectGroups),
     orders:
       onDisk?.orders && typeof onDisk.orders === "object" && !Array.isArray(onDisk.orders)
         ? (onDisk.orders as Record<string, Record<string, string[]>>)
@@ -322,6 +329,18 @@ export function getConfig(): AppConfig {
   // Persist the migrated entry so its id is stable across restarts.
   if (migrated) persist(merged);
   return merged;
+}
+
+function sanitizeProjectGroups(input: unknown): ProjectGroup[] {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<string>();
+  return input.flatMap((value) => {
+    if (!value || typeof value !== "object") return [];
+    const group = value as Record<string, unknown>;
+    if (typeof group.id !== "string" || !group.id || typeof group.name !== "string" || !group.name.trim() || seen.has(group.id)) return [];
+    seen.add(group.id);
+    return [{ id: group.id, name: group.name.trim() }];
+  });
 }
 
 /**
@@ -358,6 +377,27 @@ export function saveConfig(
 
 export function listProjects(): ProjectEntry[] {
   return getConfig().projects;
+}
+
+export function saveProjectGroups(groups: ProjectGroup[]): ProjectGroup[] {
+  const cfg = getConfig();
+  const clean = sanitizeProjectGroups(groups);
+  const ids = new Set(clean.map((g) => g.id));
+  for (const project of cfg.projects) if (project.groupId && !ids.has(project.groupId)) delete project.groupId;
+  cfg.projectGroups = clean;
+  persist(cfg);
+  return clean;
+}
+
+export function setProjectGroup(projectId: string, groupId: string | null): ProjectEntry | undefined {
+  const cfg = getConfig();
+  const project = cfg.projects.find((p) => p.id === projectId);
+  if (!project) return undefined;
+  if (groupId && !cfg.projectGroups.some((g) => g.id === groupId)) throw new ConfigError("Project group not found", "group_not_found");
+  if (groupId) project.groupId = groupId;
+  else delete project.groupId;
+  persist(cfg);
+  return project;
 }
 
 export function getProject(id: string): ProjectEntry | DemoProject | undefined {

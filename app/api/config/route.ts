@@ -1,4 +1,4 @@
-import { getConfig, saveConfig } from "@/lib/config";
+import { getConfig, saveConfig, saveProjectGroups } from "@/lib/config";
 import { resetStore } from "@/lib/store";
 import { ok, fail } from "@/lib/api";
 import { z } from "zod";
@@ -23,6 +23,7 @@ const patchSchema = z.object({
   pollIntervalMs: z.number().int().min(1000).max(300000).optional(),
   gamification: z.boolean().optional(),
   hideDemo: z.boolean().optional(),
+  projectGroups: z.array(z.object({ id: z.string().min(1).max(64), name: z.string().trim().min(1).max(80) })).max(100).optional(),
 });
 
 export async function GET() {
@@ -32,7 +33,9 @@ export async function GET() {
 export async function PUT(req: Request) {
   try {
     const patch = patchSchema.parse(await req.json());
-    const next = saveConfig(patch);
+    const { projectGroups, ...settings } = patch;
+    const next = saveConfig(settings);
+    if (projectGroups) next.projectGroups = saveProjectGroups(projectGroups);
     // Actor changes affect write attribution; drop cached stores so the next
     // write picks up the new value.
     resetStore();

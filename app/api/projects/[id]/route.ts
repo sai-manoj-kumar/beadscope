@@ -1,4 +1,4 @@
-import { removeProject, renameProject } from "@/lib/config";
+import { removeProject, renameProject, setProjectGroup } from "@/lib/config";
 import { resetStore } from "@/lib/store";
 import { ok, fail } from "@/lib/api";
 import { z } from "zod";
@@ -18,13 +18,13 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   }
 }
 
-const renameSchema = z.object({ name: z.string().trim().min(1) });
+const renameSchema = z.object({ name: z.string().trim().min(1).optional(), groupId: z.string().nullable().optional() });
 
 export async function PATCH(req: Request, { params }: Ctx) {
   try {
     const { id } = await params;
-    const { name } = renameSchema.parse(await req.json());
-    const entry = renameProject(id, name);
+    const { name, groupId } = renameSchema.parse(await req.json());
+    const entry = name !== undefined ? renameProject(id, name) : setProjectGroup(id, groupId ?? null);
     if (!entry) return ok({ error: "not found" }, 404);
     return ok(entry);
   } catch (e) {
