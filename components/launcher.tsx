@@ -102,9 +102,9 @@ export function Launcher() {
               const isCollapsed = collapsed.includes(group.id);
               return <section key={group.id} aria-label={`${group.name} group`}>
                 {/* The whole heading row is the disclosure control for its project section. */}
-                <button type="button" className="tap-target mb-2 flex items-center gap-2 text-section font-semibold" aria-expanded={!isCollapsed} onClick={() => setCollapsed((old) => { const next = isCollapsed ? old.filter((id) => id !== group.id) : [...old, group.id]; window.localStorage.setItem("beadscope-launcher-collapsed-groups", JSON.stringify(next)); return next; })}>
+                <Button variant="ghost" className="mb-2 h-auto justify-start gap-2 px-0 text-section font-semibold" aria-expanded={!isCollapsed} onClick={() => setCollapsed((old) => { const next = isCollapsed ? old.filter((id) => id !== group.id) : [...old, group.id]; window.localStorage.setItem("beadscope-launcher-collapsed-groups", JSON.stringify(next)); return next; })}>
                   {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}{group.name}<span className="text-meta font-normal text-[var(--text-3)]">{members.length}</span>
-                </button>
+                </Button>
                 {!isCollapsed && renderCards(members)}
               </section>;
             })}
