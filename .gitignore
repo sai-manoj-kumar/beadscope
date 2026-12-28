@@ -71,3 +71,6 @@ next-env.d.ts
 # Beads / Dolt files (added by bd init)
 .beads/proxieddb/
 *.gate.lock*
+
+# CodeGraph index: local and regenerable (codegraph init)
+.codegraph/
